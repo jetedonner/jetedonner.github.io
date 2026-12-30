@@ -17,7 +17,7 @@ published: true
 - **test project - github repo** [https://github.com/jetedonner/cordova-plugin-ip-address-infos-testapp](https://github.com/jetedonner/cordova-plugin-ip-address-infos-testapp)
 - **github pages** [https://jetedonner.github.io/posts/cordova-plugin-ip-address-infos](https://jetedonner.github.io/posts/cordova-plugin-ip-address-infos)
 - **Platforms:** Android and iOS  
-- **Current plugin version:** 1.0.2
+- **Current plugin version:** 1.0.3
 - **License:** MIT
 
 Cordova IP Address Infos is a small native plugin for reading the device's current **local network interface addresses** from a Cordova application. It exposes IPv4 and IPv6 addresses through the Cordova JavaScript bridge and includes limited, name-based hotspot candidate information.
@@ -52,15 +52,17 @@ The plugin was written for applications that need to discover an address for loc
 
 ## What the plugin provides
 
-Call `getIpAddress` after Cordova has initialized the native plugin bridge. The native implementation enumerates active, non-loopback network interfaces and returns address records in one JavaScript object.
+Call `getIpAddress` after Cordova has initialized the native plugin bridge. By default, the native implementation enumerates active, non-loopback network interfaces; the `showInactive` option also includes interfaces that are not up. It returns address records in one JavaScript object.
 
-A record can contain:
+A result can contain:
 
 - an interface name, such as `wlan0`, `en0`, or another platform-defined name;
 - an IPv4 address;
 - an IPv6 address;
-- a hotspot-related boolean; and
+- whether the interface is up;
 - an optional hotspot-like address candidate.
+
+The result also includes the `isHotspot` boolean.
 
 Both Android and iOS execute the native query asynchronously. JavaScript receives the result through a success callback and receives an error string through an error callback. There is no promise API in the plugin itself, although applications can easily wrap the callback API in a `Promise`.
 
@@ -217,7 +219,9 @@ document.addEventListener('deviceready', function () {
     },
     function (error) {
       console.error('Could not read network addresses:', error);
-    }
+    },
+    false, // do not include inactive interfaces
+    false  // do not request advanced information such as MTU
   );
 }, false);
 ```
@@ -250,6 +254,8 @@ document.addEventListener('deviceready', async function () {
   }
 }, false);
 ```
+
+The optional third and fourth arguments are `showInactive` and `showAdvanced`, in that order. Both default to `false`. `showInactive` includes interfaces that are not up (loopback interfaces are still excluded); `showAdvanced` requests MTU information where available.
 
 ### Displaying addresses safely
 
@@ -288,14 +294,16 @@ document.addEventListener('deviceready', function () {
 
 ## API reference
 
-### `getIpAddress(success, error)`
+### `getIpAddress(success, error, showInactive, showAdvanced)`
 
 | Parameter | Type | Description |
 | --- | --- | --- |
 | `success` | `function(result)` | Called once with the native address snapshot. |
 | `error` | `function(error)` | Called once if native address enumeration fails. |
+| `showInactive` | `boolean` | Optional; defaults to `false`. Includes interfaces that are not up. Loopback interfaces remain excluded. |
+| `showAdvanced` | `boolean` | Optional; defaults to `false`. Requests MTU information where the platform can provide it. |
 
-The native operation runs on a background thread or Cordova background context. It has no callback arguments beyond `success` or `error`.
+Pass the optional values positionally after the callbacks. The native operation runs on a background thread or Cordova background context.
 
 **Success shape**
 
@@ -305,7 +313,8 @@ The native operation runs on a background thread or Cordova background context. 
     {
       interface: 'en0',
       ipv4: '192.168.1.24',
-      ipv6: '2001:db8::1234'
+      ipv6: '2001:db8::1234',
+      isActive: true
     }
   ],
   isHotspot: false,
@@ -321,27 +330,29 @@ The native operation runs on a background thread or Cordova background context. 
 
 **Error shape**
 
-JavaScript receives a string rather than a structured error object. Typical Android errors begin with `Failed to read IP address:`. iOS can report `getifaddrs failed with errno N` inside the same error prefix.
+JavaScript receives a string rather than a structured error object. Android enumeration errors begin with `Failed to read IP address:`. iOS reports a `getifaddrs failed with errno N` description without that prefix.
 
 ## Response structure
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `wlanAddresses` | array | Records for active, non-loopback interfaces with one or more eligible addresses. Despite the historical name, it is not restricted to Wi-Fi. |
-| `hotspotAddresses` | object, optional | The first detected hotspot-like candidate address. |
+| `wlanAddresses` | array | Records for eligible, non-loopback interfaces with one or more IP addresses. By default inactive interfaces are omitted; `showInactive: true` includes them. Despite the historical name, this is not restricted to Wi-Fi. |
+| `hotspotAddresses` | object, optional | A hotspot-like candidate address, when one is found. |
 | `isHotspot` | boolean | Whether a hotspot-like interface name was detected. Android defaults this to `false` if unavailable. |
 
 An individual address record has:
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `interface` | string or `null` | Platform interface name. |
-| `ipv4` | string or `null` | IPv4 address, if found. |
-| `ipv6` | string or `null` | Non-link-local IPv6 address, if found. |
+| `interface` | string, `null`, or omitted | Platform interface name. |
+| `ipv4` | string, `null`, or omitted | IPv4 address, if found. |
+| `ipv6` | string, `null`, or omitted | Non-link-local IPv6 address, if found. |
+| `isActive` | boolean | Whether the interface was reported as up. |
+| `mtu` | number, `null`, or omitted | Best-effort advanced interface information. Android adds it when `showAdvanced` is true; iOS emits the field, but its value depends on requesting advanced information and platform data and may not correspond to each address's own interface. |
 
-The native implementations remove loopback interfaces. Android also skips interfaces that are not reported as up. iOS checks the `IFF_UP` and `IFF_LOOPBACK` interface flags.
+The native implementations always remove loopback interfaces. By default, Android skips interfaces that are not reported as up, and iOS requires the `IFF_UP` flag; `showInactive: true` permits those interfaces on both platforms.
 
-IPv6 link-local addresses, including `fe80::` addresses, are excluded. IPv6 scope suffixes are removed by splitting at `%`. A record may have either address family set to `null`, and the same interface or address may appear in a platform-specific shape.
+IPv6 link-local addresses, including `fe80::` addresses, are excluded. IPv6 scope suffixes are removed by splitting at `%`. An unavailable address property may be `null` or omitted, depending on platform serialization. The same interface or address may appear in a platform-specific shape.
 
 Do not use `wlanAddresses` as proof of a Wi-Fi-only connection. The plugin name and historical field name predate the broader interface enumeration behavior. VPN, mobile network, USB, and other active interfaces can also appear.
 
@@ -387,6 +398,10 @@ The plugin's hotspot feature is a heuristic. It compares an interface name again
 This can identify an interface name that looks like a hotspot or tethering interface, but it cannot confirm actual tethering state. Manufacturers and operating systems can use unrelated names, and an interface name alone may not indicate whether the hotspot is enabled or currently carrying traffic.
 
 Treat `isHotspot` as a hint. Never use it as an entitlement check or proof of access mode. A missing `hotspotAddresses` field means no candidate was found, not that tethering was definitively ruled out.
+
+The native implementations can differ in which matching interface/address they use for `hotspotAddresses`; it is not guaranteed to be the active tethering interface. `isHotspot` can be true even when no hotspot address record is returned.
+
+On iOS, `hotspotAddresses.isActive` is currently set to `true` by the native implementation rather than read from the interface flags. Do not rely on that field to verify the candidate interface's actual activity.
 
 ## Permissions and privacy
 
@@ -472,10 +487,13 @@ Platform network interface APIs
 The module in `www/ipAddress.js` calls:
 
 ```javascript
-exec(success, error, 'IpAddress', 'getIpAddress', []);
+exec(success, error, 'IpAddress', 'getIpAddress', [{
+  showInactive: showInactive,
+  showAdvanced: showAdvanced
+}]);
 ```
 
-It clobbers `cordova.plugins.ipAddress` and `IpAddress`. It does not implement platform logic or retry policy.
+The public method defaults both options to `false`. It clobbers `cordova.plugins.ipAddress` and `IpAddress`. It does not implement platform logic or retry policy.
 
 ### Plugin registration
 
@@ -496,13 +514,14 @@ The Android implementation:
 
 1. runs the lookup in `cordova.threadPool`;
 2. lists `NetworkInterface` instances;
-3. skips loopback and inactive interfaces;
-4. records the first eligible IPv4 address and a non-link-local IPv6 address;
+3. skips loopback interfaces and, unless `showInactive` is true, inactive interfaces;
+4. collects IPv4 and non-link-local IPv6 address observations for each eligible interface;
 5. adds interface-name-based hotspot hints;
-6. creates a Cordova `JSONObject`; and
-7. sends success or an error message through `CallbackContext`.
+6. optionally includes MTU values when `showAdvanced` is enabled;
+7. creates a Cordova `JSONObject`; and
+8. sends success or an error message through `CallbackContext`.
 
-The Kotlin implementation uses Java networking classes and serializes `null` values explicitly for missing address fields.
+The Kotlin implementation uses Java networking classes and passes nullable address values to Android's `JSONObject`; unavailable fields may consequently be omitted from the result.
 
 ### iOS implementation
 
@@ -515,8 +534,9 @@ The iOS implementation:
 5. converts IPv4 and IPv6 socket addresses with `getnameinfo`;
 6. strips IPv6 scope suffixes;
 7. excludes IPv6 addresses beginning with `fe80`;
-8. builds a `CDVPluginResult`; and
-9. sends the result to the JavaScript callback.
+8. optionally reads MTU data when `showAdvanced` is enabled;
+9. builds a `CDVPluginResult`; and
+10. sends the result to the JavaScript callback.
 
 ## Developer guide
 
@@ -646,7 +666,7 @@ Do not publish private addresses or tokens unless they are required to understan
 
 Cordova IP Address Infos is distributed under the MIT License.
 
-The [license file]LICENSE applies to the plugin source. Application projects remain responsible for the licenses and privacy requirements of their own dependencies and network behavior.
+The LICENSE applies to the plugin source. Application projects remain responsible for the licenses and privacy requirements of their own dependencies and network behavior.
 
 ## Author
 
