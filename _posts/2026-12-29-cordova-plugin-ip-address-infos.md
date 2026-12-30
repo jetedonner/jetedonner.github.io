@@ -13,9 +13,9 @@ published: true
 
 - **Cordova plugin:** `cordova-plugin-ip-address-infos`  
 - **npm package:** `@jetedonner/cordova-plugin-ip-address-infos`
-- **github repo** https://github.com/jetedonner/cordova-plugin-ip-address-infos/
-- **test project - github repo** https://github.com/jetedonner/cordova-plugin-ip-address-infos-testapp/
-- **github pages** https://jetedonner.github.io/posts/cordova-plugin-ip-address-infos
+- **github repo** [https://github.com/jetedonner/cordova-plugin-ip-address-infos](https://github.com/jetedonner/cordova-plugin-ip-address-infos)
+- **test project - github repo** [https://github.com/jetedonner/cordova-plugin-ip-address-infos-testapp](https://github.com/jetedonner/cordova-plugin-ip-address-infos-testapp)
+- **github pages** [https://jetedonner.github.io/posts/cordova-plugin-ip-address-infos](https://jetedonner.github.io/posts/cordova-plugin-ip-address-infos)
 - **Platforms:** Android and iOS  
 - **Current plugin version:** 1.0.2
 - **License:** MIT
