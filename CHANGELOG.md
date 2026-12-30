@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## Site maintenance (2026-12-30)
+
+* reset Git history to a single commit to remove ~440 MB of old build output, videos and superseded image versions (full prior history kept in a local backup bundle)
+* untrack `_site/` build output (rebuilt by GitHub Actions on every push)
+* remove 28 unreferenced images; resize/recompress large JPGs and PNGs
+* deduplicate `master` branch trigger in the deploy workflow; ignore `*.xcf` source files
+
 ## [5.3.0](https://github.com/cotes2020/jekyll-theme-chirpy/compare/v5.2.1...v5.3.0) (2022-09-23)
 
 
