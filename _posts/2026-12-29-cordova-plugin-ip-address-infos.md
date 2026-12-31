@@ -17,7 +17,7 @@ published: true
 - **test project - github repo** [https://github.com/jetedonner/cordova-plugin-ip-address-infos-testapp](https://github.com/jetedonner/cordova-plugin-ip-address-infos-testapp)
 - **github pages** [https://jetedonner.github.io/posts/cordova-plugin-ip-address-infos](https://jetedonner.github.io/posts/cordova-plugin-ip-address-infos)
 - **Platforms:** Android and iOS  
-- **Current plugin version:** 1.0.3
+- **Current plugin version:** 1.0.5
 - **License:** MIT
 
 Cordova IP Address Infos is a small native plugin for reading the device's current **local network interface addresses** from a Cordova application. It exposes IPv4 and IPv6 addresses through the Cordova JavaScript bridge and includes limited, name-based hotspot candidate information.
@@ -60,6 +60,7 @@ A result can contain:
 - an IPv4 address;
 - an IPv6 address;
 - whether the interface is up;
+- optional advanced interface metadata, including MTU, point-to-point status, virtual status, and multicast support;
 - an optional hotspot-like address candidate.
 
 The result also includes the `isHotspot` boolean.
@@ -101,9 +102,9 @@ The plugin metadata declares `cordova-android >= 8.0.0` and `cordova-ios >= 6.0.
 - Android SDK and build tools supported by the installed Cordova Android version;
 - Gradle and Java versions compatible with the Cordova toolchain;
 - a minimum Android SDK of 21 by default;
-- a compile SDK of 34 by default.
+- a compile SDK and target SDK of 34 by default.
 
-The Android Gradle script applies project-provided compile, minimum, and target SDK properties when they exist. Otherwise, it falls back to SDK 34 for compilation and SDK 21 for the minimum SDK.
+The Android Gradle script applies project-provided compile, minimum, and target SDK properties when they exist. Otherwise, it falls back to SDK 34 for compilation and targeting and SDK 21 for the minimum SDK.
 
 ### iOS requirements
 
@@ -255,7 +256,7 @@ document.addEventListener('deviceready', async function () {
 }, false);
 ```
 
-The optional third and fourth arguments are `showInactive` and `showAdvanced`, in that order. Both default to `false`. `showInactive` includes interfaces that are not up (loopback interfaces are still excluded); `showAdvanced` requests MTU information where available.
+The optional third and fourth arguments are `showInactive` and `showAdvanced`, in that order. Both default to `false`. `showInactive` includes interfaces that are not up (loopback interfaces are still excluded); `showAdvanced` requests advanced interface metadata, including MTU where available.
 
 ### Displaying addresses safely
 
@@ -301,7 +302,7 @@ document.addEventListener('deviceready', function () {
 | `success` | `function(result)` | Called once with the native address snapshot. |
 | `error` | `function(error)` | Called once if native address enumeration fails. |
 | `showInactive` | `boolean` | Optional; defaults to `false`. Includes interfaces that are not up. Loopback interfaces remain excluded. |
-| `showAdvanced` | `boolean` | Optional; defaults to `false`. Requests MTU information where the platform can provide it. |
+| `showAdvanced` | `boolean` | Optional; defaults to `false`. Requests advanced interface metadata, including MTU where the platform can provide it. |
 
 Pass the optional values positionally after the callbacks. The native operation runs on a background thread or Cordova background context.
 
@@ -330,7 +331,7 @@ Pass the optional values positionally after the callbacks. The native operation 
 
 **Error shape**
 
-JavaScript receives a string rather than a structured error object. Android enumeration errors begin with `Failed to read IP address:`. iOS reports a `getifaddrs failed with errno N` description without that prefix.
+JavaScript receives a string rather than a structured error object. Both platforms prefix enumeration errors with `Failed to read IP address:`. An iOS `getifaddrs` failure includes a `getifaddrs failed with errno N` description after the prefix.
 
 ## Response structure
 
@@ -348,13 +349,18 @@ An individual address record has:
 | `ipv4` | string, `null`, or omitted | IPv4 address, if found. |
 | `ipv6` | string, `null`, or omitted | Non-link-local IPv6 address, if found. |
 | `isActive` | boolean | Whether the interface was reported as up. |
-| `mtu` | number, `null`, or omitted | Best-effort advanced interface information. Android adds it when `showAdvanced` is true; iOS emits the field, but its value depends on requesting advanced information and platform data and may not correspond to each address's own interface. |
+| `mtu` | number, `null`, or omitted | Best-effort interface MTU. Android adds it with other advanced metadata when `showAdvanced` is true. iOS reads it only when `showAdvanced` is true and suitable interface data is available; its field may be null or omitted by serialization and may not correspond to each address's own interface. |
+| `isPointToPoint` | boolean, optional | Point-to-point interface flag. Android includes it only with `showAdvanced`; iOS includes it in address records regardless of that option. |
+| `isVirtual` | boolean, optional | Whether the interface is considered virtual. Android includes it only with `showAdvanced`; iOS includes it in address records regardless of that option. |
+| `supportsMulticast` / `suppoortsMulticast` | boolean, optional | Multicast-support flag. Android uses `supportsMulticast` and includes it only with `showAdvanced`. The current iOS implementation uses the misspelled key `suppoortsMulticast` and includes it regardless of `showAdvanced`. |
 
 The native implementations always remove loopback interfaces. By default, Android skips interfaces that are not reported as up, and iOS requires the `IFF_UP` flag; `showInactive: true` permits those interfaces on both platforms.
 
 IPv6 link-local addresses, including `fe80::` addresses, are excluded. IPv6 scope suffixes are removed by splitting at `%`. An unavailable address property may be `null` or omitted, depending on platform serialization. The same interface or address may appear in a platform-specific shape.
 
 Do not use `wlanAddresses` as proof of a Wi-Fi-only connection. The plugin name and historical field name predate the broader interface enumeration behavior. VPN, mobile network, USB, and other active interfaces can also appear.
+
+Advanced metadata is not exposed consistently between platforms: Android uses `supportsMulticast`, while iOS currently emits `suppoortsMulticast`. Consumers of advanced results should account for both spellings.
 
 ## Choosing and using an address
 
@@ -517,7 +523,7 @@ The Android implementation:
 3. skips loopback interfaces and, unless `showInactive` is true, inactive interfaces;
 4. collects IPv4 and non-link-local IPv6 address observations for each eligible interface;
 5. adds interface-name-based hotspot hints;
-6. optionally includes MTU values when `showAdvanced` is enabled;
+6. optionally includes MTU, point-to-point, virtual, and multicast metadata when `showAdvanced` is enabled;
 7. creates a Cordova `JSONObject`; and
 8. sends success or an error message through `CallbackContext`.
 
@@ -534,7 +540,7 @@ The iOS implementation:
 5. converts IPv4 and IPv6 socket addresses with `getnameinfo`;
 6. strips IPv6 scope suffixes;
 7. excludes IPv6 addresses beginning with `fe80`;
-8. optionally reads MTU data when `showAdvanced` is enabled;
+8. optionally reads MTU data when `showAdvanced` is enabled, while also reporting point-to-point, virtual, and multicast flags;
 9. builds a `CDVPluginResult`; and
 10. sends the result to the JavaScript callback.
 
@@ -582,7 +588,7 @@ Cordova support for plugin linking can vary by toolchain. If `--link` is not sui
 
 ### Keeping Android and iOS aligned
 
-The public response contract should remain consistent across platforms. If an address is unavailable, use `null` when a field is part of the address record. If a new optional field is introduced, document it and make JavaScript consumers tolerate missing values.
+The public response contract should remain consistent across platforms. The current native implementations differ in advanced metadata: Android gates all advanced fields on `showAdvanced`, while iOS always includes its point-to-point, virtual, and `suppoortsMulticast` fields (the multicast key is currently misspelled). If changing this behavior, update both implementations and document the resulting field names and availability. Consumers should tolerate missing values and platform-specific serialization.
 
 Do not place network filtering logic only in JavaScript. Native implementations control the interface and address data that is available to the app, and a change to the native API should be applied to both platforms.
 
@@ -630,6 +636,8 @@ A useful test matrix covers:
 
 Test on at least one real device for each supported platform if possible. Interface availability, private IP behavior, VPN integration, and hotspot names are hardware and OS dependent.
 
+The test app lockfile currently resolves `cordova-android` 15.1.0 and `cordova-ios` 8.2.0. These are the test app's locked versions, not the plugin's minimum platform requirements.
+
 The plugin does not currently include a formal automated test suite in this source package. Future contributions should add focused tests for:
 
 - unknown plugin actions;
@@ -666,7 +674,7 @@ Do not publish private addresses or tokens unless they are required to understan
 
 Cordova IP Address Infos is distributed under the MIT License.
 
-The LICENSE applies to the plugin source. Application projects remain responsible for the licenses and privacy requirements of their own dependencies and network behavior.
+The license file (LICENSE) applies to the plugin source. Application projects remain responsible for the licenses and privacy requirements of their own dependencies and network behavior.
 
 ## Author
 
