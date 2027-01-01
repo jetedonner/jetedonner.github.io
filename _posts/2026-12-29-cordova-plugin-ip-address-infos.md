@@ -17,7 +17,7 @@ published: true
 - **test project - github repo** [https://github.com/jetedonner/cordova-plugin-ip-address-infos-testapp](https://github.com/jetedonner/cordova-plugin-ip-address-infos-testapp)
 - **github pages** [https://jetedonner.github.io/posts/cordova-plugin-ip-address-infos](https://jetedonner.github.io/posts/cordova-plugin-ip-address-infos)
 - **Platforms:** Android and iOS  
-- **Current plugin version:** 1.0.5
+- **Current plugin version:** 1.0.6
 - **License:** MIT
 
 Cordova IP Address Infos is a small native plugin for reading the device's current **local network interface addresses** from a Cordova application. It exposes IPv4 and IPv6 addresses through the Cordova JavaScript bridge and includes limited, name-based hotspot candidate information.
